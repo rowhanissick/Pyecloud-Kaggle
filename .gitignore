@@ -1,0 +1,7 @@
+# Logs and screenshots made inside a Kaggle session
+*.log
+*.png.tmp
+
+# Local scratch
+/tmp/
+__pycache__/
