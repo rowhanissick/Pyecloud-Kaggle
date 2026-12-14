@@ -2,11 +2,12 @@
 # ====================================================================
 #  PyeCloud-Kaggle - start the HeavenOS desktop and print a public URL.
 #
-#  Starts: Xvfb :1 -> XFCE session -> Plank dock -> x11vnc -> noVNC
-#          -> Cloudflare quick tunnel (https://<random>.trycloudflare.com)
+#  Start order: Xvfb :1 -> XFCE session -> theme/wallpaper -> Plank dock
+#  -> picom glass -> x11vnc -> noVNC -> Cloudflare quick tunnel.
 #
-#  No Kaggle port is exposed. The tunnel URL only works while this
-#  session runs.
+#  Env:
+#    PYECLOUD_VNC_PASSWORD  default pyecloud
+#    PYECLOUD_SCREEN        default 1600x900x24
 # ====================================================================
 set -u
 
@@ -16,7 +17,7 @@ mkdir -p "$LOG_DIR"
 
 VNC_PASSWORD="${PYECLOUD_VNC_PASSWORD:-pyecloud}"
 SCREEN="${PYECLOUD_SCREEN:-1600x900x24}"
-CHROME_FLAGS="--no-sandbox --test-type --disable-gpu-sandbox --disable-dev-shm-usage --password-store=basic"
+WALLPAPER="/usr/share/backgrounds/pyecloud-lotus.png"
 
 export XDG_RUNTIME_DIR="/tmp/runtime-root"
 mkdir -p "$XDG_RUNTIME_DIR"
@@ -24,7 +25,7 @@ chmod 700 "$XDG_RUNTIME_DIR"
 
 # 1. Virtual display
 if ! pgrep -f "Xvfb $DISPLAY" >/dev/null 2>&1; then
-    echo "[1/5] Starting Xvfb $DISPLAY ($SCREEN)..."
+    echo "[1/6] Starting Xvfb $DISPLAY ($SCREEN)..."
     setsid nohup Xvfb "$DISPLAY" -screen 0 "$SCREEN" -ac +extension GLX +render -noreset \
         > "$LOG_DIR/xvfb.log" 2>&1 &
     sleep 2
@@ -32,22 +33,42 @@ fi
 
 # 2. Desktop session
 if ! pgrep -x xfce4-session >/dev/null 2>&1; then
-    echo "[2/5] Starting the XFCE session..."
+    echo "[2/6] Starting the XFCE session..."
     setsid nohup dbus-launch --exit-with-session xfce4-session \
         > "$LOG_DIR/xfce.log" 2>&1 &
-    sleep 5
+    sleep 6
 fi
 
-# 3. Dock
-if ! pgrep -x plank >/dev/null 2>&1; then
-    echo "[3/5] Starting the Plank dock..."
-    setsid nohup plank > "$LOG_DIR/plank.log" 2>&1 &
-    sleep 2
+# 3. Theme and wallpaper (live, in case the XML was ignored)
+echo "[3/6] Applying the HeavenOS theme and wallpaper..."
+xfconf-query -c xsettings -p /Net/ThemeName -s Arc-Dark 2>/dev/null || true
+xfconf-query -c xsettings -p /Net/IconThemeName -s Papirus-Dark 2>/dev/null || true
+xfconf-query -c xfwm4 -p /general/theme -s Arc-Dark 2>/dev/null || true
+xfconf-query -c xfwm4 -p /general/button_layout -s "CMH|" 2>/dev/null || true
+if [ -f "$WALLPAPER" ]; then
+    for prop in $(xfconf-query -c xfce4-desktop -l 2>/dev/null | grep -E 'last-image$'); do
+        xfconf-query -c xfce4-desktop -p "$prop" -s "$WALLPAPER" 2>/dev/null || true
+    done
 fi
+pkill -x xfdesktop 2>/dev/null && sleep 1
+setsid nohup xfdesktop > "$LOG_DIR/xfdesktop.log" 2>&1 &
+xfce4-panel -r 2>/dev/null || true
+sleep 2
 
-# 4. VNC server, local only
+# 4. Dock
+echo "[4/6] Starting the Plank dock..."
+pkill -x plank 2>/dev/null
+sleep 1
+setsid nohup plank > "$LOG_DIR/plank.log" 2>&1 &
+sleep 2
+
+# 5. Glass compositor
+echo "[5/6] Starting the glass compositor..."
+DISPLAY="$DISPLAY" bash /usr/local/bin/pyecloud-glass
+
+# 6. VNC, noVNC and the tunnel
 if ! pgrep -x x11vnc >/dev/null 2>&1; then
-    echo "[4/5] Starting x11vnc..."
+    echo "[6/6] Starting x11vnc, noVNC and the tunnel..."
     mkdir -p "$HOME/.vnc"
     x11vnc -storepasswd "$VNC_PASSWORD" "$HOME/.vnc/passwd" >/dev/null 2>&1
     setsid nohup x11vnc -display "$DISPLAY" -localhost -rfbport 5900 \
@@ -56,16 +77,13 @@ if ! pgrep -x x11vnc >/dev/null 2>&1; then
     sleep 2
 fi
 
-# 5. noVNC and the public tunnel
 if ! pgrep -f "websockify.*6080" >/dev/null 2>&1; then
-    echo "[5/5] Starting noVNC..."
     setsid nohup websockify --web=/usr/share/novnc 6080 127.0.0.1:5900 \
         > "$LOG_DIR/websockify.log" 2>&1 &
     sleep 2
 fi
 
 if ! pgrep -x cloudflared >/dev/null 2>&1; then
-    echo "      Opening the Cloudflare tunnel..."
     : > "$LOG_DIR/cloudflared.log"
     setsid nohup cloudflared tunnel --no-autoupdate --url http://127.0.0.1:6080 \
         > "$LOG_DIR/cloudflared.log" 2>&1 &
@@ -88,5 +106,5 @@ else
     echo "  grep -oE 'https://[a-z0-9-]+\\.trycloudflare\\.com' $LOG_DIR/cloudflared.log"
 fi
 echo "  Local   : http://127.0.0.1:6080/vnc.html"
-echo "  Logs    : $LOG_DIR/"
+echo "  Check   : bash /usr/local/bin/pyecloud-selfcheck"
 echo "======================================================================"
