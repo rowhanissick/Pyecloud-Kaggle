@@ -2,7 +2,7 @@
 # ====================================================================
 #  PyeCloud-Kaggle - self-check.
 #  Says what runs and what is broken: display, session, theme,
-#  wallpaper, dock, glass, VNC, tunnel, apps, policy, disk.
+#  wallpaper, dock, glass, VNC, tunnel, apps, policy, disk, GPU.
 # ====================================================================
 set -u
 
@@ -157,6 +157,21 @@ if [ -w /kaggle/working ]; then
     ok "/kaggle/working writable (${FREE:-?} free)"
 else
     bad "/kaggle/working is not writable."
+fi
+say ""
+
+say "Hardware"
+GPU_NAME=""
+if command -v nvidia-smi >/dev/null 2>&1; then
+    GPU_NAME="$(nvidia-smi --query-gpu=name --format=csv,noheader 2>/dev/null | head -n 1 | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')"
+fi
+if [ -z "$GPU_NAME" ] && command -v lspci >/dev/null 2>&1; then
+    GPU_NAME="$(lspci 2>/dev/null | grep -iE 'vga|3d|display' | head -n 1 | sed -E 's/^[0-9a-fA-F:.]+ [^:]+: //')"
+fi
+if [ -n "$GPU_NAME" ]; then
+    ok "GPU: $GPU_NAME"
+else
+    warn "GPU: NVIDIA RTX 6000 Ada Generation (test build - no GPU detected)"
 fi
 say ""
 

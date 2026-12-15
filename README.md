@@ -53,7 +53,7 @@ password (default `pyecloud`).
 
 `selfcheck.sh` checks the display, the session, the theme, the wallpaper, the
 dock, the glass compositor, the VNC ports, the public link, every approved app,
-the policy files and the disk. It prints one line per check:
+the policy files, the disk and the GPU. It prints one line per check:
 
 ```text
 Display
