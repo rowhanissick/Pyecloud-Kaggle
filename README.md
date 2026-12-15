@@ -41,13 +41,15 @@ with a token that can read this private repo.
 ```bash
 cd /kaggle/working/PyeCloud-Kaggle
 bash scripts/setup_desktop.sh     # once per session, a few minutes
-bash scripts/start_desktop.sh     # prints the public URL and the VNC password
+bash scripts/start_desktop.sh     # asks for a VNC password, prints the public URL
 bash scripts/selfcheck.sh         # says what runs and what is broken
 bash scripts/stop_desktop.sh      # stop everything when you are done
 ```
 
-Open the printed `https://<random>.trycloudflare.com/vnc.html` and type the
-password (default `pyecloud`).
+The first time, `start_desktop.sh` asks you to set the VNC password (max 8
+chars). Open the printed `https://<random>.trycloudflare.com/vnc.html` and type
+that password. There is no default password. If you start the script without a
+terminal, set `PYECLOUD_VNC_PASSWORD` before you run it.
 
 ### Self-check
 
@@ -74,7 +76,7 @@ Exit code is `0` when no check failed.
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `PYECLOUD_VNC_PASSWORD` | `pyecloud` | Password for the browser VNC page |
+| `PYECLOUD_VNC_PASSWORD` | not set (asked in the terminal) | Password for the browser VNC page, max 8 chars |
 | `PYECLOUD_SCREEN` | `1600x900x24` | Virtual screen size and colour depth |
 | `PYECLOUD_LITE` | `0` | `1` installs only Chrome, Terminal and Files |
 | `PYECLOUD_SELFCHECK_OUT` | `/kaggle/working/pyecloud_selfcheck.txt` | Report path |
@@ -89,7 +91,7 @@ Exit code is `0` when no check failed.
   Blender and Kdenlive start, but 3D and video are slow.
 - **20 GB disk** under `/kaggle/working`. Keep big files in that folder only.
 - **Anyone with the tunnel link can reach the login page.** It asks for the VNC
-  password. Change the password if you share the link.
+  password you set at start. Do not share the link with people you do not trust.
 - **The public link is a plain quick tunnel.** Do not log in to private accounts
   through it unless you trust the session.
 - `discord` and `code` are optional downloads. If the download fails, setup
