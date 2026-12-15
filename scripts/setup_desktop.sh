@@ -23,7 +23,38 @@ ASSETS="$SCRIPT_DIR/../assets"
 export DEBIAN_FRONTEND=noninteractive
 LITE="${PYECLOUD_LITE:-0}"
 
-echo "[1/6] Installing desktop packages..."
+echo "[1/5] Downloading apps and installing desktop packages..."
+DL_DIR=/tmp/pyecloud-dl
+mkdir -p "$DL_DIR"
+DL_PIDS=""
+
+start_dl() {  # url, output file
+    wget -q -O "$2" "$1" &
+    DL_PIDS="$DL_PIDS $!"
+}
+
+# Start all downloads in the background, so they run while apt installs
+# the desktop packages. One download after another was the slow part.
+if ! command -v google-chrome >/dev/null 2>&1; then
+    start_dl "https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb" \
+        "$DL_DIR/chrome.deb"
+fi
+if [ "$LITE" != "1" ]; then
+    if ! command -v code >/dev/null 2>&1; then
+        start_dl "https://update.code.visualstudio.com/latest/linux-deb-x64/stable" \
+            "$DL_DIR/code.deb"
+    fi
+    if ! command -v discord >/dev/null 2>&1; then
+        start_dl "https://discord.com/api/download?platform=linux&format=deb" \
+            "$DL_DIR/discord.deb"
+    fi
+fi
+if ! command -v cloudflared >/dev/null 2>&1; then
+    curl -fsSL -o "$DL_DIR/cloudflared" \
+        https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 &
+    DL_PIDS="$DL_PIDS $!"
+fi
+
 apt-get update -y
 apt-get install -y --no-install-recommends \
     xvfb x11vnc novnc websockify \
@@ -32,50 +63,62 @@ apt-get install -y --no-install-recommends \
     picom arc-theme papirus-icon-theme gnome-themes-extra \
     imagemagick fonts-dejavu-core ca-certificates curl wget
 
-echo "[2/6] Installing Google Chrome..."
-if ! command -v google-chrome >/dev/null 2>&1; then
-    wget -q -O /tmp/chrome.deb \
-        https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb \
-        && apt-get install -y /tmp/chrome.deb \
-        && rm -f /tmp/chrome.deb
-fi
+echo "[2/5] Installing downloaded apps..."
+for pid in $DL_PIDS; do
+    wait "$pid" 2>/dev/null || true
+done
 
-echo "[3/6] Installing the dock apps..."
+# All .deb files go into one apt run. A broken download is left out.
+DEBS=""
+for f in "$DL_DIR/chrome.deb" "$DL_DIR/code.deb" "$DL_DIR/discord.deb"; do
+    [ -f "$f" ] || continue
+    if dpkg-deb --info "$f" >/dev/null 2>&1; then
+        DEBS="$DEBS $f"
+    else
+        echo "      skipped: $(basename "$f") download failed"
+    fi
+done
+if [ -n "$DEBS" ]; then
+    if ! apt-get install -y --no-install-recommends $DEBS >/dev/null 2>&1; then
+        # Batch failed: retry each .deb alone so one bad file does not block the rest.
+        for f in $DEBS; do
+            apt-get install -y --no-install-recommends "$f" >/dev/null 2>&1 \
+                || echo "        skipped: $(basename "$f")"
+        done
+    fi
+fi
+if [ -s "$DL_DIR/cloudflared" ] && ! command -v cloudflared >/dev/null 2>&1; then
+    install -m 0755 "$DL_DIR/cloudflared" /usr/local/bin/cloudflared
+elif ! command -v cloudflared >/dev/null 2>&1; then
+    echo "      skipped: cloudflared download failed"
+fi
+rm -rf "$DL_DIR"
+
+echo "[3/5] Installing the dock apps..."
 if [ "$LITE" != "1" ]; then
-    # One package at a time: a missing package must not stop the setup.
+    # One apt run for all apps is much faster than one run per package.
+    # Only packages that exist in the apt sources are added.
+    DOCK_PKGS=""
     for pkg in gimp blender krita kdenlive audacity vlc filezilla; do
-        echo "      - $pkg"
-        apt-get install -y --no-install-recommends "$pkg" >/dev/null 2>&1 \
-            || echo "        skipped: $pkg"
+        if apt-cache show "$pkg" >/dev/null 2>&1; then
+            DOCK_PKGS="$DOCK_PKGS $pkg"
+        else
+            echo "      skipped: $pkg (not in apt sources)"
+        fi
     done
-
-    echo "      - code (VS Code)"
-    if ! command -v code >/dev/null 2>&1; then
-        wget -q -O /tmp/code.deb \
-            "https://update.code.visualstudio.com/latest/linux-deb-x64/stable" \
-            && apt-get install -y /tmp/code.deb >/dev/null 2>&1 \
-            || echo "        skipped: code"
-        rm -f /tmp/code.deb
-    fi
-
-    echo "      - discord"
-    if ! command -v discord >/dev/null 2>&1; then
-        wget -q -O /tmp/discord.deb \
-            "https://discord.com/api/download?platform=linux&format=deb" \
-            && apt-get install -y /tmp/discord.deb >/dev/null 2>&1 \
-            || echo "        skipped: discord"
-        rm -f /tmp/discord.deb
+    if [ -n "$DOCK_PKGS" ]; then
+        echo "      -$DOCK_PKGS"
+        if ! apt-get install -y --no-install-recommends $DOCK_PKGS >/dev/null 2>&1; then
+            # Batch failed: retry each package alone so one bad app does not block the rest.
+            for pkg in $DOCK_PKGS; do
+                apt-get install -y --no-install-recommends "$pkg" >/dev/null 2>&1 \
+                    || echo "        skipped: $pkg"
+            done
+        fi
     fi
 fi
 
-echo "[4/6] Installing Cloudflare tunnel client..."
-if ! command -v cloudflared >/dev/null 2>&1; then
-    curl -fsSL -o /usr/local/bin/cloudflared \
-        https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 \
-        && chmod +x /usr/local/bin/cloudflared
-fi
-
-echo "[5/6] Applying the theme, wallpaper, panel and dock..."
+echo "[4/5] Applying the theme, wallpaper, panel and dock..."
 
 # ---- App policy: same rule as the HeavenOS image. -------------------
 mkdir -p /etc/heavenos
@@ -371,7 +414,7 @@ install -m 0644 "$ASSETS/picom.conf" /etc/xdg/pyecloud-picom.conf
 install -m 0755 "$SCRIPT_DIR/heaven-glass.sh" /usr/local/bin/pyecloud-glass
 install -m 0755 "$SCRIPT_DIR/selfcheck.sh" /usr/local/bin/pyecloud-selfcheck
 
-echo "[6/6] Done."
+echo "[5/5] Done."
 echo ""
 echo "Dock apps: $(ls "$PLANK_DIR" | wc -l)"
 echo "Next: bash $SCRIPT_DIR/start_desktop.sh"
