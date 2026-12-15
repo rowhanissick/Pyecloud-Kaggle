@@ -1,126 +1,101 @@
 #!/bin/bash
 # ====================================================================
-#  PyeCloud-Kaggle - install the HeavenOS desktop inside a Kaggle
-#  notebook: Lotus wallpaper, dark/glass theme, full dock, approved-apps
-#  policy.
+#  PyeCloud - install the HeavenOS desktop in a cloud notebook.
+#  Works on Kaggle and Google Colab (run as root).
 #
-#  Kaggle gives no Docker and no public ports, so the desktop runs in a
-#  virtual display (Xvfb) and is served with noVNC. Run this once per
-#  session, then run start_desktop.sh.
+#  Fast mode: the core desktop installs now. Optional dock apps and the
+#  browser downloads run in the background (install_apps.sh), so the
+#  desktop can start sooner. Set PYECLOUD_WAIT_APPS=1 to wait for them.
 #
 #  Env:
-#    PYECLOUD_LITE=1   install only Chrome, Terminal and Files
+#    PYECLOUD_LITE=1        only Chrome, Terminal and Files
+#    PYECLOUD_APPS="a,b"    only these apps: chrome,code,discord,gimp,
+#                           blender,krita,kdenlive,audacity,vlc,filezilla
+#    PYECLOUD_WAIT_APPS=1   install the apps before setup returns
+#    PYECLOUD_FORCE=1       run the core install again even if it is done
+#    PYECLOUD_APT_UPDATE=1  force "apt-get update" even if lists exist
 # ====================================================================
 set -u
 
 if [ "$(id -u)" -ne 0 ]; then
-    echo "ERROR: run this as root (Kaggle notebooks already run as root)."
+    echo "ERROR: run this as root (Kaggle and Colab notebooks run as root)."
     exit 1
 fi
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 ASSETS="$SCRIPT_DIR/../assets"
-export DEBIAN_FRONTEND=noninteractive
-LITE="${PYECLOUD_LITE:-0}"
+. "$SCRIPT_DIR/common.sh"
 
-echo "[1/5] Downloading apps and installing desktop packages..."
+export DEBIAN_FRONTEND=noninteractive
+mkdir -p "$OUT_DIR" "$LOG_DIR" "$PYE_DIR"
+LOG="$OUT_DIR/setup.log"
+
+# Log to the file and to the screen.
+exec > >(tee -a "$LOG") 2>&1
+
+echo "PyeCloud setup  $(date '+%Y-%m-%d %H:%M:%S')"
+
 DL_DIR=/tmp/pyecloud-dl
 mkdir -p "$DL_DIR"
-DL_PIDS=""
+CF_PID=""
 
-start_dl() {  # url, output file
-    wget -q -O "$2" "$1" &
-    DL_PIDS="$DL_PIDS $!"
-}
-
-# Start all downloads in the background, so they run while apt installs
-# the desktop packages. One download after another was the slow part.
-if ! command -v google-chrome >/dev/null 2>&1; then
-    start_dl "https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb" \
-        "$DL_DIR/chrome.deb"
-fi
-if [ "$LITE" != "1" ]; then
-    if ! command -v code >/dev/null 2>&1; then
-        start_dl "https://update.code.visualstudio.com/latest/linux-deb-x64/stable" \
-            "$DL_DIR/code.deb"
+# ---- 1. Core desktop packages + tunnel client -----------------------
+if [ -f "$PYE_DIR/setup.done" ] && [ "${PYECLOUD_FORCE:-0}" != "1" ]; then
+    echo "[1/4] Core desktop already installed - skipping apt."
+else
+    echo "[1/4] Installing desktop packages..."
+    # Download cloudflared in the background while apt runs.
+    if ! command -v cloudflared >/dev/null 2>&1; then
+        curl -fsSL -o "$DL_DIR/cloudflared" \
+            https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 &
+        CF_PID=$!
     fi
-    if ! command -v discord >/dev/null 2>&1; then
-        start_dl "https://discord.com/api/download?platform=linux&format=deb" \
-            "$DL_DIR/discord.deb"
+
+    # Refresh the package lists only when they are missing or on request.
+    if [ "${PYECLOUD_APT_UPDATE:-0}" = "1" ] || ! ls /var/lib/apt/lists/*Packages* >/dev/null 2>&1; then
+        apt-get update -y
     fi
-fi
-if ! command -v cloudflared >/dev/null 2>&1; then
-    curl -fsSL -o "$DL_DIR/cloudflared" \
-        https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64 &
-    DL_PIDS="$DL_PIDS $!"
-fi
+    apt-get install -y --no-install-recommends \
+        xvfb x11vnc novnc websockify x11-utils x11-xserver-utils \
+        xfce4-session xfwm4 xfce4-panel xfce4-settings xfdesktop4 xfce4-terminal \
+        thunar plank dbus-x11 xterm \
+        picom arc-theme papirus-icon-theme gnome-themes-extra \
+        autocutsel xprintidle python3-gi gir1.2-gtk-3.0 \
+        imagemagick fonts-dejavu-core ca-certificates curl wget
 
-apt-get update -y
-apt-get install -y --no-install-recommends \
-    xvfb x11vnc novnc websockify \
-    xfce4-session xfwm4 xfce4-panel xfce4-settings xfdesktop4 xfce4-terminal \
-    thunar plank dbus-x11 xterm \
-    picom arc-theme papirus-icon-theme gnome-themes-extra \
-    imagemagick fonts-dejavu-core ca-certificates curl wget
-
-echo "[2/5] Installing downloaded apps..."
-for pid in $DL_PIDS; do
-    wait "$pid" 2>/dev/null || true
-done
-
-# All .deb files go into one apt run. A broken download is left out.
-DEBS=""
-for f in "$DL_DIR/chrome.deb" "$DL_DIR/code.deb" "$DL_DIR/discord.deb"; do
-    [ -f "$f" ] || continue
-    if dpkg-deb --info "$f" >/dev/null 2>&1; then
-        DEBS="$DEBS $f"
+    if [ -n "$CF_PID" ]; then
+        wait "$CF_PID" 2>/dev/null || true
+        if [ -s "$DL_DIR/cloudflared" ] && ! command -v cloudflared >/dev/null 2>&1; then
+            install -m 0755 "$DL_DIR/cloudflared" /usr/local/bin/cloudflared
+        fi
+        rm -f "$DL_DIR/cloudflared"
+    fi
+    if command -v cloudflared >/dev/null 2>&1; then
+        date > "$PYE_DIR/setup.done"
     else
-        echo "      skipped: $(basename "$f") download failed"
-    fi
-done
-if [ -n "$DEBS" ]; then
-    if ! apt-get install -y --no-install-recommends $DEBS >/dev/null 2>&1; then
-        # Batch failed: retry each .deb alone so one bad file does not block the rest.
-        for f in $DEBS; do
-            apt-get install -y --no-install-recommends "$f" >/dev/null 2>&1 \
-                || echo "        skipped: $(basename "$f")"
-        done
-    fi
-fi
-if [ -s "$DL_DIR/cloudflared" ] && ! command -v cloudflared >/dev/null 2>&1; then
-    install -m 0755 "$DL_DIR/cloudflared" /usr/local/bin/cloudflared
-elif ! command -v cloudflared >/dev/null 2>&1; then
-    echo "      skipped: cloudflared download failed"
-fi
-rm -rf "$DL_DIR"
-
-echo "[3/5] Installing the dock apps..."
-if [ "$LITE" != "1" ]; then
-    # One apt run for all apps is much faster than one run per package.
-    # Only packages that exist in the apt sources are added.
-    DOCK_PKGS=""
-    for pkg in gimp blender krita kdenlive audacity vlc filezilla; do
-        if apt-cache show "$pkg" >/dev/null 2>&1; then
-            DOCK_PKGS="$DOCK_PKGS $pkg"
-        else
-            echo "      skipped: $pkg (not in apt sources)"
-        fi
-    done
-    if [ -n "$DOCK_PKGS" ]; then
-        echo "      -$DOCK_PKGS"
-        if ! apt-get install -y --no-install-recommends $DOCK_PKGS >/dev/null 2>&1; then
-            # Batch failed: retry each package alone so one bad app does not block the rest.
-            for pkg in $DOCK_PKGS; do
-                apt-get install -y --no-install-recommends "$pkg" >/dev/null 2>&1 \
-                    || echo "        skipped: $pkg"
-            done
-        fi
+        echo "WARN: cloudflared download failed. Run this setup again."
     fi
 fi
 
-echo "[4/5] Applying the theme, wallpaper, panel and dock..."
+echo "[2/4] Installing desktop tools, theme and wallpaper..."
 
-# ---- App policy: same rule as the HeavenOS image. -------------------
+# ---- Scripts: keep a full copy, link the tools into /usr/local/bin --
+install -d "$PYE_DIR/scripts"
+cp -f "$SCRIPT_DIR"/*.sh "$SCRIPT_DIR"/*.py \
+    "$SCRIPT_DIR/pyecloud-screenshot" "$SCRIPT_DIR/pyecloud-record" \
+    "$PYE_DIR/scripts/"
+chmod 0755 "$PYE_DIR/scripts"/*
+
+install -m 0755 "$SCRIPT_DIR/selfcheck.sh" /usr/local/bin/pyecloud-selfcheck
+install -m 0755 "$SCRIPT_DIR/stop_desktop.sh" /usr/local/bin/pyecloud-stop
+install -m 0755 "$SCRIPT_DIR/heaven-glass.sh" /usr/local/bin/pyecloud-glass
+install -m 0755 "$SCRIPT_DIR/pyecloud-screenshot" /usr/local/bin/pyecloud-screenshot
+install -m 0755 "$SCRIPT_DIR/pyecloud-record" /usr/local/bin/pyecloud-record
+install -m 0755 "$SCRIPT_DIR/pyecloud-lock.py" /usr/local/bin/pyecloud-lock
+install -m 0755 "$SCRIPT_DIR/pyecloud-idle-lock.sh" /usr/local/bin/pyecloud-idle-lock
+install -m 0755 "$SCRIPT_DIR/heaven-welcome.py" /usr/local/bin/heaven-welcome.py
+
+# ---- App policy: same rule as the HeavenOS image --------------------
 mkdir -p /etc/heavenos
 cat > /etc/heavenos/app-policy << 'EOF'
 # HeavenOS app policy (PyeCloud).
@@ -150,7 +125,7 @@ EOF
 
 cat > /usr/local/bin/pyecloud-code << 'EOF'
 #!/bin/bash
-exec code --no-sandbox --disable-gpu --user-data-dir="$HOME/.vscode-kaggle" "$@"
+exec code --no-sandbox --disable-gpu --user-data-dir="$HOME/.vscode-cloud" "$@"
 EOF
 
 cat > /usr/local/bin/pyecloud-discord << 'EOF'
@@ -160,10 +135,11 @@ EOF
 
 chmod +x /usr/local/bin/pyecloud-chrome /usr/local/bin/pyecloud-code /usr/local/bin/pyecloud-discord
 
-# ---- Wallpaper ------------------------------------------------------
+# ---- Assets: wallpaper and compositor -------------------------------
 mkdir -p /usr/share/backgrounds
 install -m 0644 "$ASSETS/lotus.png" /usr/share/backgrounds/pyecloud-lotus.png
 rm -f /usr/share/backgrounds/xfce/*.png 2>/dev/null || true
+install -m 0644 "$ASSETS/picom.conf" /etc/xdg/pyecloud-picom.conf
 
 # ---- XFCE configuration ---------------------------------------------
 XF_DIR="$HOME/.config/xfce4/xfconf/xfce-perchannel-xml"
@@ -210,6 +186,7 @@ cat > "$XF_DIR/xsettings.xml" << 'EOF'
     <property name="IconThemeName" type="string" value="Papirus-Dark"/>
     <property name="CursorThemeName" type="string" value="Adwaita"/>
     <property name="EnableEventSounds" type="bool" value="false"/>
+    <property name="EnableInputFeedbackSounds" type="bool" value="false"/>
   </property>
   <property name="Gtk" type="empty">
     <property name="FontName" type="string" value="Noto Sans 10"/>
@@ -236,7 +213,6 @@ cat > "$XF_DIR/xfwm4.xml" << 'EOF'
 </channel>
 EOF
 
-# ---- Slim glass top bar (menu + clock), like the HeavenOS desk ------
 cat > "$XF_DIR/xfce4-panel.xml" << 'EOF'
 <?xml version="1.0" encoding="UTF-8"?>
 <channel name="xfce4-panel" version="1.0">
@@ -283,9 +259,9 @@ cat > "$XF_DIR/xfce4-panel.xml" << 'EOF'
 </channel>
 EOF
 
-# ---- GTK glass CSS (same idea as HeavenOS) -------------------------
+# ---- GTK glass CSS + smoother (no GTK animation) --------------------
 cat > "$HOME/.config/gtk-3.0/gtk.css" << 'EOF'
-/* PyeCloud-Kaggle - glass, dark, HeavenOS-style */
+/* PyeCloud - glass, dark, HeavenOS-style */
 @define-color glass_bg rgba(13, 18, 30, 0.78);
 @define-color glass_line rgba(255, 255, 255, 0.12);
 
@@ -306,7 +282,7 @@ menu, .menu, popover, popover.background, tooltip, .context-menu {
 }
 
 button, entry, menuitem, row {
-    transition: background-color 150ms ease, border-color 150ms ease, color 120ms ease;
+    transition: background-color 120ms ease, border-color 120ms ease, color 100ms ease;
 }
 
 button.suggested-action {
@@ -325,72 +301,29 @@ scrollbar slider { background-color: rgba(255,255,255,0.22); border-radius: 8px;
 EOF
 cp "$HOME/.config/gtk-3.0/gtk.css" "$HOME/.config/gtk-4.0/gtk.css" 2>/dev/null || true
 
-# ---- Desktop icons ---------------------------------------------------
-DESKTOP_DIR="$HOME/Desktop"
-mkdir -p "$DESKTOP_DIR"
-
-make_desktop() {  # name, exec, icon, comment
-    cat > "$DESKTOP_DIR/$1.desktop" << EOF
-[Desktop Entry]
-Version=1.0
-Type=Application
-Name=$1
-Comment=$4
-Exec=$2
-Icon=$3
-Terminal=false
-StartupNotify=true
+# GTK animations off: software rendering stays smooth.
+cat > "$HOME/.config/gtk-3.0/settings.ini" << 'EOF'
+[Settings]
+gtk-enable-animations=0
 EOF
-    chmod +x "$DESKTOP_DIR/$1.desktop"
-}
+cp "$HOME/.config/gtk-3.0/settings.ini" "$HOME/.config/gtk-4.0/settings.ini" 2>/dev/null || true
 
-have() { command -v "$1" >/dev/null 2>&1; }
-
-have google-chrome && make_desktop "Google Chrome" "pyecloud-chrome" "google-chrome" "Web browser"
-make_desktop "Terminal" "xfce4-terminal" "utilities-terminal" "Open Terminal"
-make_desktop "Files" "thunar /kaggle/working" "system-file-manager" "Browse the Kaggle workspace"
-have code && make_desktop "VS Code" "pyecloud-code" "vscode" "Code editor"
-have gimp && make_desktop "GIMP" "gimp" "gimp" "Photo editor"
-have blender && make_desktop "Blender" "blender" "blender" "3D creation suite"
-have krita && make_desktop "Krita" "krita" "krita" "Digital painting"
-have kdenlive && make_desktop "Kdenlive" "kdenlive" "kdenlive" "Video editor"
-have audacity && make_desktop "Audacity" "audacity" "audacity" "Audio editor"
-have vlc && make_desktop "VLC" "vlc" "vlc" "Media player"
-have filezilla && make_desktop "FileZilla" "filezilla" "filezilla" "FTP client"
-have discord && make_desktop "Discord" "pyecloud-discord" "discord" "Voice and chat"
-
-# ---- Plank dock: full HeavenOS set, approved apps only ---------------
-PLANK_DIR="$HOME/.config/plank/dock1/launchers"
-mkdir -p "$PLANK_DIR"
-rm -f "$PLANK_DIR"/*.dockitem
-
+# ---- Plank dock settings --------------------------------------------
 DOCK_THEME="Default"
 [ -d /usr/share/plank/themes/Matte ] && DOCK_THEME="Matte"
 [ -d /usr/share/plank/themes/Transparency ] && DOCK_THEME="Transparency"
 
+mkdir -p "$HOME/.config/plank/dock1"
 cat > "$HOME/.config/plank/dock1/settings" << EOF
 [PlankDockPreferences]
 Theme=$DOCK_THEME
 IconSize=48
-ZoomFactor=1.35
+ZoomFactor=1.2
 HideMode=0
 Alignment=3
 UnhideDelay=50
 HideDelay=100
 EOF
-
-add_dock() {  # desktop file base name
-    [ -f "$DESKTOP_DIR/$1.desktop" ] || return 0
-    cat > "$PLANK_DIR/$1.dockitem" << EOF
-[PlankDockItemPreferences]
-Launcher=file://$DESKTOP_DIR/$1.desktop
-EOF
-}
-
-for app in "Google Chrome" "Files" "Terminal" "VS Code" "GIMP" "Blender" \
-           "Krita" "Kdenlive" "Audacity" "VLC" "FileZilla" "Discord"; do
-    add_dock "$app"
-done
 
 # ---- File manager: no "run any file" action -------------------------
 mkdir -p "$HOME/.config/Thunar"
@@ -409,12 +342,23 @@ cat > "$HOME/.config/Thunar/uca.xml" << 'EOF'
 </actions>
 EOF
 
-# ---- Install the glass helper and the self-check --------------------
-install -m 0644 "$ASSETS/picom.conf" /etc/xdg/pyecloud-picom.conf
-install -m 0755 "$SCRIPT_DIR/heaven-glass.sh" /usr/local/bin/pyecloud-glass
-install -m 0755 "$SCRIPT_DIR/selfcheck.sh" /usr/local/bin/pyecloud-selfcheck
+echo "[3/4] Applying the app policy and desktop icons..."
+bash "$PYE_DIR/scripts/apply_policy.sh"
+bash "$PYE_DIR/scripts/apply_dock.sh"
 
-echo "[5/5] Done."
+echo "[4/4] Optional apps..."
+if [ -f "$PYE_DIR/apps.done" ]; then
+    echo "  Apps already installed."
+elif [ "${PYECLOUD_WAIT_APPS:-0}" = "1" ]; then
+    echo "  Installing apps now (this takes the longest)..."
+    bash "$PYE_DIR/scripts/install_apps.sh"
+else
+    setsid nohup bash "$PYE_DIR/scripts/install_apps.sh" </dev/null >/dev/null 2>&1 &
+    echo "  Apps install in the background. The desktop can start now."
+    echo "  Log: $OUT_DIR/apps_install.log"
+fi
+
 echo ""
-echo "Dock apps: $(ls "$PLANK_DIR" | wc -l)"
-echo "Next: bash $SCRIPT_DIR/start_desktop.sh"
+echo "Done."
+echo "Dock apps now: $(ls "$HOME/.config/plank/dock1/launchers" 2>/dev/null | wc -l)"
+echo "Next: start the desktop (it asks you to set a VNC password)."

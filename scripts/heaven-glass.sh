@@ -1,8 +1,9 @@
 #!/bin/bash
 # ====================================================================
-#  PyeCloud-Kaggle - liquid-glass session polish.
-#  Kaggle has no GPU, so picom runs on xrender with a cheap blur kernel.
-#  On failure it falls back to a blur-less compositor and says so.
+#  PyeCloud - liquid-glass session polish.
+#  Cloud notebooks have no GPU, so picom runs on xrender with a cheap
+#  blur kernel (3x3box) to keep software rendering smooth. On failure it
+#  falls back to a blur-less compositor and says so.
 # ====================================================================
 set -u
 
@@ -42,7 +43,7 @@ supports() { printf '%s' "$PICOM_HELP" | grep -q -- "$1"; }
 args_common=(--backend xrender --no-vsync)
 if supports --blur-method; then
     args_blur=(--blur-method kernel)
-    supports --blur-kern && args_blur+=(--blur-kern 5x5box)
+    supports --blur-kern && args_blur+=(--blur-kern 3x3box)
 else
     args_blur=()
 fi

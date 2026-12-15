@@ -1,0 +1,13 @@
+#!/bin/bash
+# Save a screenshot of the virtual desktop to $OUT_DIR/screenshots.
+set -u
+. /usr/local/share/pyecloud/scripts/common.sh
+
+mkdir -p "$OUT_DIR/screenshots"
+FILE="$OUT_DIR/screenshots/screenshot_$(date '+%Y%m%d_%H%M%S').png"
+if DISPLAY="${DISPLAY:-:1}" import -window root "$FILE" 2>/dev/null; then
+    echo "Screenshot saved: $FILE"
+else
+    echo "Screenshot failed. Is the desktop running?"
+    exit 1
+fi

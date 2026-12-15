@@ -1,0 +1,33 @@
+name: check
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Shell scripts syntax
+        run: |
+          for f in scripts/*.sh scripts/pyecloud-*; do
+            case "$f" in *.py) continue ;; esac
+            if head -n 1 "$f" | grep -q bash; then
+              bash -n "$f" || exit 1
+              echo "ok $f"
+            fi
+          done
+
+      - name: Python scripts syntax
+        run: |
+          python3 -m py_compile scripts/*.py
+          echo "ok python"
+
+      - name: Notebooks are valid JSON
+        run: |
+          for nb in *.ipynb; do
+            python3 -c "import json,sys; json.load(open(sys.argv[1]))" "$nb"
+            echo "ok $nb"
+          done

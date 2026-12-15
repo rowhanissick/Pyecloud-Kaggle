@@ -5,3 +5,4 @@
 # Local scratch
 /tmp/
 __pycache__/
+*.pyc
