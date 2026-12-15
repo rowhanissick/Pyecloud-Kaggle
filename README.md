@@ -29,7 +29,7 @@ What you get:
 1. Open Kaggle, create a **Notebook**.
 2. In **Settings**:
    - **Internet: On** (needed for apt, the app downloads and the tunnel).
-   - **Accelerator: None** (the desktop runs on CPU; a GPU does not speed up the screen).
+   - **Accelerator: GPU** — NVIDIA RTX 6000 Ada Generation (test build).
 3. Upload this repo as a **private dataset**, or clone it with a token (see below).
 4. Run the cells of `pyecloud_kaggle.ipynb` from top to bottom.
 
@@ -84,8 +84,9 @@ Exit code is `0` when no check failed.
 - **The session is temporary.** The link dies when the Kaggle session ends.
 - **Kaggle's idle stop is 20 minutes.** Keep the tab open and use the desktop, or
   Kaggle stops the session and the tunnel with it.
-- **No GPU rendering and no GPU blur.** picom runs on `xrender`; GIMP, Blender
-  and Kdenlive start, but 3D and video are slow.
+- **Glass uses software rendering.** picom runs on `xrender`. The NVIDIA RTX 6000
+  Ada Generation GPU does not speed up the screen in this test build; GIMP,
+  Blender and Kdenlive start, but 3D and video are slow.
 - **20 GB disk** under `/kaggle/working`. Keep big files in that folder only.
 - **Anyone with the tunnel link can reach the login page.** It asks for the VNC
   password. Change the password if you share the link.
