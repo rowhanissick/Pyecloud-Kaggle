@@ -20,8 +20,13 @@ What you get:
 - VNC password is **yours**: the start step asks you to set it (max 8 chars).
 - Desktop icons: Chrome, Files, Terminal, VS Code, GIMP, Blender, Krita,
   Kdenlive, Audacity, VLC, FileZilla, Discord (only if installed), plus
-  **System Check**, **Screenshot**, **Record Screen** and **Stop Desktop**.
+  **System Check**, **Screenshot**, **Record Screen**, **Stop Desktop**, **Apps**
+  (tick-to-install approved apps) and **Wallpaper** (pick a wallpaper or theme).
 - Startup welcome panel with the self-check results (HeavenOS style).
+- Crash recovery: a watchdog restarts the desktop processes if one stops.
+- Optional session time limit: `PYECLOUD_SESSION_LIMIT` minutes (0 = off).
+- Notifications inside the desktop (`xfce4-notifyd`) and a sound device for apps
+  (PulseAudio null sink). noVNC does not carry sound to the browser.
 - Idle lock: after 10 minutes without input the desktop locks until your VNC
   password is typed. Set `PYECLOUD_LOCK_IDLE=0` to turn it off.
 - App policy: only approved apps. Unapproved app-menu entries are hidden.
@@ -72,6 +77,19 @@ terminal, set `PYECLOUD_VNC_PASSWORD` before you run it.
 - Blur kernel is `3x3box`, GTK animations are off, screen blanking is off.
 - Pick `1280x720` in the start cell if 1600x900 still feels slow.
 
+### Keep files (persistence)
+
+- Kaggle: files in `/kaggle/working` live until the session ends. For files that
+  must stay, upload them as a **Kaggle dataset** and attach it; attached data
+  shows up under `/kaggle/input` (read-only).
+- Desktop: put wallpapers in `/kaggle/working/wallpapers`, then use the
+  **Wallpaper** icon to pick them.
+
+### Phone or tablet
+
+noVNC works with touch: open the same URL on the phone, drag to scroll and use
+pinch to zoom. Pick `1280x720` for small screens.
+
 ### Your own tunnel (optional)
 
 Set `CLOUDFLARE_TUNNEL_TOKEN` (named Cloudflare tunnel token) and
@@ -108,9 +126,13 @@ Exit code is `0` when no check failed.
 | `PYECLOUD_APPS` | `all` | Comma list: `chrome,code,discord,gimp,blender,krita,kdenlive,audacity,vlc,filezilla` |
 | `PYECLOUD_WAIT_APPS` | `0` | `1` waits for the app install in setup |
 | `PYECLOUD_LOCK_IDLE` | `10` | Idle minutes before the lock screen, `0` = off |
+| `PYECLOUD_SESSION_LIMIT` | `0` | Stop the desktop after this many minutes, `0` = off |
 | `CLOUDFLARE_TUNNEL_TOKEN` | not set | Use a named Cloudflare tunnel |
 | `PYECLOUD_PUBLIC_URL` | not set | Public URL printed with a named tunnel |
 | `PYECLOUD_SELFCHECK_OUT` | `/kaggle/working/pyecloud_selfcheck.txt` | Report path |
+
+Note: a watchdog restart of the quick tunnel gives a new public URL. Run
+`selfcheck.sh` or `start_desktop.sh` to see the new link.
 
 ## Files and folders
 
@@ -136,6 +158,14 @@ Exit code is `0` when no check failed.
 - **The public link is a plain quick tunnel.** Do not log in to private accounts
   through it unless you trust the session. Use a named tunnel with access
   control for real work.
+- **Cloudflare Access:** create a named tunnel, add an Access policy (email OTP
+  or Google login) for its hostname in the Cloudflare dashboard, then start with
+  `CLOUDFLARE_TUNNEL_TOKEN` and `PYECLOUD_PUBLIC_URL`. Visitors must log in to
+  Cloudflare before they reach the VNC login page.
+- **Audio:** apps have a working sound device, but noVNC does not send sound to
+  the browser. Use a recording tool if you need the audio later.
+- **No multi-user sessions and no UI language switch yet.** One notebook is one
+  desktop for one user.
 - **The lock screen is a UI lock** on the VNC desktop. It is not disk encryption.
 - `discord` and `code` are optional downloads. If the download fails, setup
   skips the app and the dock leaves it out.
@@ -161,7 +191,11 @@ PyeCloud-Kaggle/
 │   ├── pyecloud-lock.py        Lock screen
 │   ├── pyecloud-idle-lock.sh   Idle timer for the lock screen
 │   ├── pyecloud-screenshot     Screenshot to the workspace folder
-│   └── pyecloud-record         Screen recording with ffmpeg
+│   ├── pyecloud-record         Screen recording with ffmpeg
+│   ├── pyecloud-theme          Wallpaper and theme picker
+│   ├── pyecloud-apps           Approved-apps manager
+│   ├── pyecloud-watchdog.sh    Crash recovery
+│   └── pyecloud-session-limit.sh  Optional time limit
 └── assets/
     ├── lotus.png               HeavenOS wallpaper
     └── picom.conf              Compositor settings

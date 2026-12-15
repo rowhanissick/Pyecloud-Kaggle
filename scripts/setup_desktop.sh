@@ -60,7 +60,8 @@ else
         xfce4-session xfwm4 xfce4-panel xfce4-settings xfdesktop4 xfce4-terminal \
         thunar plank dbus-x11 xterm \
         picom arc-theme papirus-icon-theme gnome-themes-extra \
-        autocutsel xprintidle python3-gi gir1.2-gtk-3.0 \
+        autocutsel xprintidle python3-gi gir1.2-gtk-3.0 zenity xfce4-notifyd \
+        pulseaudio pulseaudio-utils \
         imagemagick fonts-dejavu-core ca-certificates curl wget
 
     if [ -n "$CF_PID" ]; then
@@ -83,6 +84,7 @@ echo "[2/4] Installing desktop tools, theme and wallpaper..."
 install -d "$PYE_DIR/scripts"
 cp -f "$SCRIPT_DIR"/*.sh "$SCRIPT_DIR"/*.py \
     "$SCRIPT_DIR/pyecloud-screenshot" "$SCRIPT_DIR/pyecloud-record" \
+    "$SCRIPT_DIR/pyecloud-theme" "$SCRIPT_DIR/pyecloud-apps" \
     "$PYE_DIR/scripts/"
 chmod 0755 "$PYE_DIR/scripts"/*
 
@@ -94,6 +96,11 @@ install -m 0755 "$SCRIPT_DIR/pyecloud-record" /usr/local/bin/pyecloud-record
 install -m 0755 "$SCRIPT_DIR/pyecloud-lock.py" /usr/local/bin/pyecloud-lock
 install -m 0755 "$SCRIPT_DIR/pyecloud-idle-lock.sh" /usr/local/bin/pyecloud-idle-lock
 install -m 0755 "$SCRIPT_DIR/heaven-welcome.py" /usr/local/bin/heaven-welcome.py
+install -m 0755 "$SCRIPT_DIR/pyecloud-theme" /usr/local/bin/pyecloud-theme
+install -m 0755 "$SCRIPT_DIR/pyecloud-apps" /usr/local/bin/pyecloud-apps
+install -m 0755 "$SCRIPT_DIR/pyecloud-watchdog.sh" /usr/local/bin/pyecloud-watchdog
+install -m 0755 "$SCRIPT_DIR/pyecloud-session-limit.sh" /usr/local/bin/pyecloud-session-limit
+mkdir -p "$WORK_DIR/wallpapers"
 
 # ---- App policy: same rule as the HeavenOS image --------------------
 mkdir -p /etc/heavenos

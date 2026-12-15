@@ -12,8 +12,11 @@ if [ -f "$LOG_DIR/record.pid" ]; then
     rm -f "$LOG_DIR/record.pid"
 fi
 
+pkill -f pyecloud-session-limit 2>/dev/null || true
+pkill -f pyecloud-watchdog 2>/dev/null || true
 pkill -f pyecloud-idle-lock 2>/dev/null || true
 pkill -f pyecloud-lock 2>/dev/null || true
+pkill -x pulseaudio 2>/dev/null || true
 pkill -f heaven-welcome.py 2>/dev/null || true
 pkill -x autocutsel 2>/dev/null || true
 pkill -x cloudflared 2>/dev/null || true

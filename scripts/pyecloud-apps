@@ -1,0 +1,42 @@
+#!/bin/bash
+# Approved-apps manager (zenity checklist). Tick apps to install them.
+# Install runs in the background (install_apps.sh); the dock updates itself.
+set -u
+. /usr/local/share/pyecloud/scripts/common.sh
+export DISPLAY="${DISPLAY:-:1}"
+
+if ! command -v zenity >/dev/null 2>&1; then
+    echo "zenity is not installed. Run setup_desktop.sh."
+    exit 1
+fi
+
+KEYS=(chrome code discord gimp blender krita kdenlive audacity vlc filezilla)
+LABELS=("Chrome" "VS Code" "Discord" "GIMP" "Blender" "Krita" "Kdenlive" "Audacity" "VLC" "FileZilla")
+BINS=(google-chrome code discord gimp blender krita kdenlive audacity vlc filezilla)
+
+rows=()
+for i in "${!KEYS[@]}"; do
+    if command -v "${BINS[$i]}" >/dev/null 2>&1; then
+        state="installed"
+    else
+        state="not installed"
+    fi
+    rows+=("FALSE" "${KEYS[$i]}" "${LABELS[$i]}" "$state")
+done
+
+picked="$(zenity --list --checklist --title="PyeCloud Apps" \
+    --text="Approved apps. Tick the apps you want to install.\nInstall runs in the background; the dock updates when it finishes." \
+    --height=420 --width=520 \
+    --column="Pick" --column="App" --column="Name" --column="Status" \
+    "${rows[@]}" 2>/dev/null)" || exit 0
+
+if [ -z "${picked:-}" ]; then
+    exit 0
+fi
+
+LIST="$(printf '%s\n' "$picked" | tr '\n' ',' | sed 's/,$//')"
+setsid nohup env PYECLOUD_APPS="$LIST" bash "$PYE_DIR/scripts/install_apps.sh" \
+    </dev/null >/dev/null 2>&1 &
+zenity --info --title="PyeCloud Apps" \
+    --text="Installing: $LIST\n\nLog: $OUT_DIR/apps_install.log" \
+    --timeout=8 2>/dev/null || true

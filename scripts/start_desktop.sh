@@ -19,7 +19,9 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 
 export DISPLAY=:1
 SCREEN="${PYECLOUD_SCREEN:-1600x900x24}"
-WALLPAPER="/usr/share/backgrounds/pyecloud-lotus.png"
+THEME_NAME="$(cat "$HOME/.config/pyecloud/theme" 2>/dev/null || echo Arc-Dark)"
+WALLPAPER="$(cat "$HOME/.config/pyecloud/wallpaper" 2>/dev/null || echo /usr/share/backgrounds/pyecloud-lotus.png)"
+[ -f "$WALLPAPER" ] || WALLPAPER="/usr/share/backgrounds/pyecloud-lotus.png"
 VNC_PASSWORD="${PYECLOUD_VNC_PASSWORD:-}"
 LOCK_IDLE="${PYECLOUD_LOCK_IDLE:-10}"
 TUNNEL_TOKEN="${CLOUDFLARE_TUNNEL_TOKEN:-}"
@@ -50,16 +52,14 @@ fi
 
 # 3. Theme and wallpaper (live, in case the XML was ignored)
 echo "[3/6] Applying the HeavenOS theme and wallpaper..."
-xfconf-query -c xsettings -p /Net/ThemeName -s Arc-Dark 2>/dev/null || true
+xfconf-query -c xsettings -p /Net/ThemeName -s "$THEME_NAME" 2>/dev/null || true
 xfconf-query -c xsettings -p /Net/IconThemeName -s Papirus-Dark 2>/dev/null || true
 xfconf-query -c xsettings -p /Gtk/EnableAnimations -s false 2>/dev/null || true
-xfconf-query -c xfwm4 -p /general/theme -s Arc-Dark 2>/dev/null || true
+xfconf-query -c xfwm4 -p /general/theme -s "$THEME_NAME" 2>/dev/null || true
 xfconf-query -c xfwm4 -p /general/button_layout -s "CMH|" 2>/dev/null || true
-if [ -f "$WALLPAPER" ]; then
-    for prop in $(xfconf-query -c xfce4-desktop -l 2>/dev/null | grep -E 'last-image$'); do
-        xfconf-query -c xfce4-desktop -p "$prop" -s "$WALLPAPER" 2>/dev/null || true
-    done
-fi
+for prop in $(xfconf-query -c xfce4-desktop -l 2>/dev/null | grep -E 'last-image$'); do
+    xfconf-query -c xfce4-desktop -p "$prop" -s "$WALLPAPER" 2>/dev/null || true
+done
 pkill -x xfdesktop 2>/dev/null && sleep 1
 setsid nohup xfdesktop > "$LOG_DIR/xfdesktop.log" 2>&1 &
 xfce4-panel -r 2>/dev/null || true
@@ -70,6 +70,24 @@ if command -v autocutsel >/dev/null 2>&1; then
     pkill -x autocutsel 2>/dev/null || true
     setsid nohup autocutsel -fork > /dev/null 2>&1 &
     setsid nohup autocutsel -selection PRIMARY -fork > /dev/null 2>&1 &
+fi
+
+# Audio device: apps get a sound sink. (noVNC does not carry sound.)
+if command -v pulseaudio >/dev/null 2>&1; then
+    if ! pgrep -x pulseaudio >/dev/null 2>&1; then
+        setsid nohup pulseaudio --system --disallow-exit --exit-idle-time=-1 \
+            > "$LOG_DIR/pulseaudio.log" 2>&1 &
+        sleep 1
+    fi
+    if command -v pactl >/dev/null 2>&1; then
+        pactl load-module module-null-sink sink_name=pyecloud >/dev/null 2>&1 || true
+        pactl set-default-sink pyecloud >/dev/null 2>&1 || true
+    fi
+fi
+
+# Optional: Google Drive folder (Colab) shows up in the Files app.
+if [ -d /content/drive/MyDrive ]; then
+    ln -sfn /content/drive/MyDrive "$WORK_DIR/Drive" 2>/dev/null || true
 fi
 
 # 4. Dock
@@ -180,3 +198,22 @@ if [ "$LOCK_IDLE" != "0" ] && [ -f "$HOME/.pyecloud-lock.hash" ]; then
         setsid nohup bash /usr/local/bin/pyecloud-idle-lock \
             > "$LOG_DIR/idle-lock.log" 2>&1 &
 fi
+
+# Crash recovery: restart core processes if one stops.
+export PYECLOUD_SCREEN="$SCREEN"
+pgrep -f pyecloud-watchdog >/dev/null 2>&1 || \
+    setsid nohup bash /usr/local/bin/pyecloud-watchdog \
+        > "$LOG_DIR/watchdog.log" 2>&1 &
+
+# Optional session time limit (PYECLOUD_SESSION_LIMIT minutes, 0 = off).
+pkill -f pyecloud-session-limit 2>/dev/null || true
+case "${PYECLOUD_SESSION_LIMIT:-0}" in
+    ''|*[!0-9]*) ;;
+    *)
+        if [ "$PYECLOUD_SESSION_LIMIT" -gt 0 ]; then
+            setsid nohup env PYECLOUD_SESSION_LIMIT="$PYECLOUD_SESSION_LIMIT" \
+                bash /usr/local/bin/pyecloud-session-limit \
+                > "$LOG_DIR/session-limit.log" 2>&1 &
+        fi
+        ;;
+esac

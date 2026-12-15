@@ -37,6 +37,10 @@ have ffmpeg && make_desktop "Record Screen" "pyecloud-record" "media-record" \
     "Start or stop screen recording"
 have pyecloud-stop && make_desktop "Stop Desktop" "pyecloud-stop" "process-stop" \
     "Close the tunnel and stop the desktop"
+have pyecloud-apps && make_desktop "Apps" "pyecloud-apps" "system-software-install" \
+    "Install approved apps"
+have pyecloud-theme && make_desktop "Wallpaper" "pyecloud-theme" "preferences-desktop-wallpaper" \
+    "Change wallpaper or theme"
 
 # Approved apps (shown only when installed)
 have google-chrome && make_desktop "Google Chrome" "pyecloud-chrome" "google-chrome" "Web browser"

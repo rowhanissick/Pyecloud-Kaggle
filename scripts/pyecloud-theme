@@ -1,0 +1,67 @@
+#!/bin/bash
+# Pick a wallpaper or GTK theme (zenity menu). Saves the choice for next start.
+set -u
+. /usr/local/share/pyecloud/scripts/common.sh
+export DISPLAY="${DISPLAY:-:1}"
+
+PREFS="$HOME/.config/pyecloud"
+mkdir -p "$PREFS"
+WALL_DIR="$WORK_DIR/wallpapers"
+mkdir -p "$WALL_DIR"
+
+apply_wallpaper() {
+    local img="$1"
+    printf '%s\n' "$img" > "$PREFS/wallpaper"
+    for prop in $(xfconf-query -c xfce4-desktop -l 2>/dev/null | grep -E 'last-image$'); do
+        xfconf-query -c xfce4-desktop -p "$prop" -s "$img" 2>/dev/null || true
+    done
+}
+
+apply_theme() {
+    local name="$1"
+    printf '%s\n' "$name" > "$PREFS/theme"
+    xfconf-query -c xsettings -p /Net/ThemeName -s "$name" 2>/dev/null || true
+    xfconf-query -c xfwm4 -p /general/theme -s "$name" 2>/dev/null || true
+}
+
+if ! command -v zenity >/dev/null 2>&1; then
+    echo "zenity is not installed. Run setup_desktop.sh."
+    exit 1
+fi
+
+while true; do
+    choice="$(zenity --list --title="PyeCloud - Look" \
+        --text="Pick a wallpaper or theme" --height=340 --width=420 \
+        --column="Option" \
+        "Default Lotus wallpaper" \
+        "Pick a wallpaper from $WALL_DIR" \
+        "Theme: Arc-Dark (default)" \
+        "Theme: Adwaita-dark" 2>/dev/null)" || exit 0
+
+    case "$choice" in
+        "Default Lotus wallpaper")
+            apply_wallpaper "/usr/share/backgrounds/pyecloud-lotus.png"
+            zenity --info --title="PyeCloud" --text="Wallpaper set." 2>/dev/null || true
+            ;;
+        "Pick a wallpaper"*)
+            img="$(zenity --file-selection --title="Pick a wallpaper" \
+                --filename="$WALL_DIR/" \
+                --file-filter="Images | *.png *.jpg *.jpeg *.webp" 2>/dev/null)" || true
+            if [ -n "${img:-}" ] && [ -f "$img" ]; then
+                apply_wallpaper "$img"
+                zenity --info --title="PyeCloud" --text="Wallpaper set." 2>/dev/null || true
+            fi
+            ;;
+        "Theme: Arc-Dark"*)
+            apply_theme "Arc-Dark"
+            zenity --info --title="PyeCloud" --text="Theme set to Arc-Dark." 2>/dev/null || true
+            ;;
+        "Theme: Adwaita-dark")
+            apply_theme "Adwaita-dark"
+            zenity --info --title="PyeCloud" --text="Theme set to Adwaita-dark." 2>/dev/null || true
+            ;;
+        *)
+            exit 0
+            ;;
+    esac
+done

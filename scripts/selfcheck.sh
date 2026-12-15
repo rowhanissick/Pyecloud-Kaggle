@@ -76,8 +76,8 @@ if [ -f "$WALL" ]; then
         v="$(xfconf-query -c xfce4-desktop -p "$p" 2>/dev/null || true)"
         [ -n "$v" ] && SET_WALL="$v"
     done < <(xfconf-query -c xfce4-desktop -l 2>/dev/null | grep 'last-image$')
-    if [ "$SET_WALL" = "$WALL" ]; then
-        ok "Wallpaper applied: lotus"
+    if [ -n "$SET_WALL" ] && [ -f "$SET_WALL" ]; then
+        ok "Wallpaper applied: $(basename "$SET_WALL")"
     else
         warn "Wallpaper property is '${SET_WALL:-unset}'. Run start_desktop.sh again."
     fi
@@ -179,6 +179,21 @@ if command -v ffmpeg >/dev/null 2>&1; then
     ok "Screen recording tool (ffmpeg) installed"
 else
     warn "ffmpeg is missing. Screen recording is off."
+fi
+if command -v zenity >/dev/null 2>&1; then
+    ok "Wallpaper picker and app manager (zenity) installed"
+else
+    warn "zenity is missing. Wallpaper picker and app manager are off."
+fi
+if pgrep -x pulseaudio >/dev/null 2>&1; then
+    ok "PulseAudio running (sound device for apps; noVNC does not carry sound)"
+else
+    warn "PulseAudio is not running. Apps may report no sound device."
+fi
+if pgrep -f pyecloud-watchdog >/dev/null 2>&1; then
+    ok "Crash recovery watchdog running"
+else
+    warn "Crash recovery watchdog is not running."
 fi
 say ""
 
