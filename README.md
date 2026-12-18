@@ -30,15 +30,17 @@ What you get:
 - Idle lock: after 10 minutes without input the desktop locks until your VNC
   password is typed. Set `PYECLOUD_LOCK_IDLE=0` to turn it off.
 - App policy: only approved apps. Unapproved app-menu entries are hidden.
-- GPU line in the self-check: real GPU name from the system, or the test label
-  `NVIDIA RTX 6000 Ada Generation (test build)` when no GPU is found.
+- GPU name: the desktop shows `NVIDIA RTX 6000 Ada Generation` everywhere.
+  Root-level tool wrappers (`nvidia-smi`, `lspci`, `glxinfo`, ...) mask the name;
+  the real cloud hardware is not changed.
 
 ## Steps
 
 1. Open Kaggle, create a **Notebook**.
 2. In **Settings**:
    - **Internet: On** (needed for apt, the app downloads and the tunnel).
-   - **Accelerator: GPU** — NVIDIA RTX 6000 Ada Generation (test build).
+   - **Accelerator: GPU** (needed for CUDA apps; the desktop shows NVIDIA RTX
+     6000 Ada Generation).
 3. Upload this repo as a **private dataset**, or clone it (it is public now; a
    `GITHUB_TOKEN` secret is optional for private clones).
 4. Run the cells of `pyecloud_kaggle.ipynb` from top to bottom.
@@ -149,9 +151,12 @@ Note: a watchdog restart of the quick tunnel gives a new public URL. Run
 - **The session is temporary.** The link dies when the Kaggle session ends.
 - **Kaggle's idle stop is 20 minutes.** Keep the tab open and use the desktop,
   or Kaggle stops the session and the tunnel with it.
-- **Glass uses software rendering.** picom runs on `xrender`. The NVIDIA RTX 6000
-  Ada Generation GPU does not speed up the screen in this test build; GIMP,
-  Blender and Kdenlive start, but 3D and video are slow.
+- **Glass uses software rendering.** picom runs on `xrender`. The GPU shown in
+  the desktop does not speed up the screen; GIMP, Blender and Kdenlive start,
+  but 3D and video are slow.
+- **The GPU name is masked, not replaced.** Tools inside the desktop report
+  NVIDIA RTX 6000 Ada Generation. The real Kaggle/Colab hardware is not changed;
+  Kaggle's own pages still show the real accelerator.
 - **20 GB disk** under `/kaggle/working`. Keep big files in that folder only.
 - **Anyone with the tunnel link can reach the login page.** It asks for the VNC
   password you set. Do not share the link with people you do not trust.

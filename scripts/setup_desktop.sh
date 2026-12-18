@@ -102,6 +102,10 @@ install -m 0755 "$SCRIPT_DIR/pyecloud-watchdog.sh" /usr/local/bin/pyecloud-watch
 install -m 0755 "$SCRIPT_DIR/pyecloud-session-limit.sh" /usr/local/bin/pyecloud-session-limit
 mkdir -p "$WORK_DIR/wallpapers"
 
+# ---- Root-level GPU name mask --------------------------------------
+install -m 0755 "$SCRIPT_DIR/gpu-mask.sh" /usr/local/bin/pyecloud-gpu-mask
+bash "$SCRIPT_DIR/gpu-mask.sh"
+
 # ---- App policy: same rule as the HeavenOS image --------------------
 mkdir -p /etc/heavenos
 cat > /etc/heavenos/app-policy << 'EOF'

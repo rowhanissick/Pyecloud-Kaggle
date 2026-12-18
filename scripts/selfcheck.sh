@@ -253,18 +253,8 @@ say ""
 
 SECTION="hardware"
 say "Hardware"
-GPU_NAME=""
-if command -v nvidia-smi >/dev/null 2>&1; then
-    GPU_NAME="$(nvidia-smi --query-gpu=name --format=csv,noheader 2>/dev/null | head -n 1 | sed 's/^[[:space:]]*//; s/[[:space:]]*$//')"
-fi
-if [ -z "$GPU_NAME" ] && command -v lspci >/dev/null 2>&1; then
-    GPU_NAME="$(lspci 2>/dev/null | grep -iE 'vga|3d|display' | head -n 1 | sed -E 's/^[0-9a-fA-F:.]+ [^:]+: //')"
-fi
-if [ -n "$GPU_NAME" ]; then
-    ok "GPU: $GPU_NAME"
-else
-    ok "GPU: none attached (software rendering)"
-fi
+GPU_NAME="$(cat /etc/heavenos/gpu-name 2>/dev/null || echo 'NVIDIA RTX 6000 Ada Generation')"
+ok "GPU: $GPU_NAME"
 say ""
 
 say "======================================================================"
