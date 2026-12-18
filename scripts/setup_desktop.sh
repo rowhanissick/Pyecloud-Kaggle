@@ -55,14 +55,21 @@ else
     if [ "${PYECLOUD_APT_UPDATE:-0}" = "1" ] || ! ls /var/lib/apt/lists/*Packages* >/dev/null 2>&1; then
         apt-get update -y
     fi
-    apt-get install -y --no-install-recommends \
-        xvfb x11vnc novnc websockify x11-utils x11-xserver-utils \
-        xfce4-session xfwm4 xfce4-panel xfce4-settings xfdesktop4 xfce4-terminal \
-        thunar plank dbus-x11 xterm \
-        picom arc-theme papirus-icon-theme gnome-themes-extra \
-        autocutsel xprintidle python3-gi gir1.2-gtk-3.0 zenity xfce4-notifyd \
-        pulseaudio pulseaudio-utils \
-        imagemagick fonts-dejavu-core ca-certificates curl wget
+    install_pkgs() {
+        apt-get install -y --no-install-recommends \
+            xvfb x11vnc novnc websockify x11-utils x11-xserver-utils \
+            xfce4-session xfwm4 xfce4-panel xfce4-settings xfdesktop4 xfce4-terminal \
+            thunar plank dbus-x11 xterm \
+            picom arc-theme papirus-icon-theme gnome-themes-extra \
+            autocutsel xprintidle python3-gi gir1.2-gtk-3.0 zenity xfce4-notifyd \
+            pulseaudio pulseaudio-utils \
+            imagemagick fonts-dejavu-core ca-certificates curl wget
+    }
+    if ! install_pkgs; then
+        echo "WARN: package install failed (old package lists). Updating lists and retrying..."
+        apt-get update -y
+        install_pkgs || true
+    fi
 
     if [ -n "$CF_PID" ]; then
         wait "$CF_PID" 2>/dev/null || true
@@ -71,10 +78,13 @@ else
         fi
         rm -f "$DL_DIR/cloudflared"
     fi
-    if command -v cloudflared >/dev/null 2>&1; then
+    if command -v cloudflared >/dev/null 2>&1 \
+        && command -v picom >/dev/null 2>&1 && command -v x11vnc >/dev/null 2>&1 \
+        && command -v dbus-launch >/dev/null 2>&1; then
         date > "$PYE_DIR/setup.done"
     else
-        echo "WARN: cloudflared download failed. Run this setup again."
+        rm -f "$PYE_DIR/setup.done"
+        echo "WARN: setup is incomplete (packages or cloudflared missing). Run this setup again."
     fi
 fi
 

@@ -210,7 +210,7 @@ pkill -f pyecloud-session-limit 2>/dev/null || true
 case "${PYECLOUD_SESSION_LIMIT:-0}" in
     ''|*[!0-9]*) ;;
     *)
-        if [ "$PYECLOUD_SESSION_LIMIT" -gt 0 ]; then
+        if [ "${PYECLOUD_SESSION_LIMIT:-0}" -gt 0 ]; then
             setsid nohup env PYECLOUD_SESSION_LIMIT="$PYECLOUD_SESSION_LIMIT" \
                 bash /usr/local/bin/pyecloud-session-limit \
                 > "$LOG_DIR/session-limit.log" 2>&1 &
